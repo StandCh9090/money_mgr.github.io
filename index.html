@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>お小遣い帳 Simple Tracker</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
+        body {
+            font-family: 'Inter', 'sans-serif';
+            background-color: #f8fafc;
+        }
+        .balance-card {
+            background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+    <div class="max-w-md mx-auto">
+        <!-- Header -->
+        <header class="mb-6 flex justify-between items-center">
+            <h1 class="text-2xl font-bold text-gray-800">お小遣い帳</h1>
+            <button onclick="clearAllData()" class="text-xs text-red-500 hover:underline">全リセット</button>
+        </header>
+
+        <!-- Summary Dashboard -->
+        <div class="balance-card rounded-2xl p-6 text-white shadow-lg mb-6">
+            <p class="text-sm opacity-80">現在の残高</p>
+            <h2 id="total-balance" class="text-3xl font-bold mt-1">¥0</h2>
+            <div class="flex mt-4 gap-4">
+                <div class="flex-1 bg-white/10 p-3 rounded-xl">
+                    <p class="text-xs opacity-80">今月の収入</p>
+                    <p id="monthly-income" class="font-semibold text-green-300">¥0</p>
+                </div>
+                <div class="flex-1 bg-white/10 p-3 rounded-xl">
+                    <p class="text-xs opacity-80">今月の支出</p>
+                    <p id="monthly-expense" class="font-semibold text-red-300">¥0</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Add Transaction Form -->
+        <div class="bg-white rounded-2xl p-6 shadow-sm mb-6 border border-gray-100">
+            <h3 class="text-lg font-semibold mb-4 text-gray-700">新規登録</h3>
+            <div class="space-y-4">
+                <div class="flex gap-2">
+                    <button onclick="setType('expense')" id="btn-expense" class="flex-1 py-2 rounded-lg font-medium transition bg-red-100 text-red-600 border border-red-200">支出</button>
+                    <button onclick="setType('income')" id="btn-income" class="flex-1 py-2 rounded-lg font-medium transition bg-gray-50 text-gray-400 border border-transparent">収入</button>
+                </div>
+                <div>
+                    <label class="block text-xs text-gray-500 mb-1">金額 (円)</label>
+                    <input type="number" id="amount" placeholder="0" class="w-full text-xl font-semibold border-b-2 border-gray-200 focus:border-blue-500 outline-none pb-1 transition">
+                </div>
+                <div>
+                    <label class="block text-xs text-gray-500 mb-1">内容 / カテゴリ</label>
+                    <input type="text" id="description" placeholder="例: ランチ、給料" class="w-full border-b-2 border-gray-200 focus:border-blue-500 outline-none pb-1 transition">
+                </div>
+                <button onclick="addTransaction()" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-xl shadow-md transition-all active:scale-95">
+                    保存する
+                </button>
+            </div>
+        </div>
+
+        <!-- History -->
+        <div class="mb-20">
+            <h3 class="text-lg font-semibold mb-4 text-gray-700">履歴</h3>
+            <div id="transaction-list" class="space-y-3">
+                <!-- Transactions will be inserted here -->
+                <p class="text-center text-gray-400 py-10">データがありません</p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let transactions = JSON.parse(localStorage.getItem('myKakeibo')) || [];
+        let currentType = 'expense';
+
+        function setType(type) {
+            currentType = type;
+            const btnExpense = document.getElementById('btn-expense');
+            const btnIncome = document.getElementById('btn-income');
+            
+            if (type === 'expense') {
+                btnExpense.className = "flex-1 py-2 rounded-lg font-medium transition bg-red-100 text-red-600 border border-red-200";
+                btnIncome.className = "flex-1 py-2 rounded-lg font-medium transition bg-gray-50 text-gray-400 border border-transparent";
+            } else {
+                btnIncome.className = "flex-1 py-2 rounded-lg font-medium transition bg-green-100 text-green-600 border border-green-200";
+                btnExpense.className = "flex-1 py-2 rounded-lg font-medium transition bg-gray-50 text-gray-400 border border-transparent";
+            }
+        }
+
+        function addTransaction() {
+            const amountInput = document.getElementById('amount');
+            const descInput = document.getElementById('description');
+            
+            const amount = parseInt(amountInput.value);
+            const description = descInput.value.trim();
+
+            if (!amount || amount <= 0 || !description) {
+                showMessage("金額と内容を入力してください。");
+                return;
+            }
+
+            const transaction = {
+                id: Date.now(),
+                type: currentType,
+                amount: amount,
+                description: description,
+                date: new Date().toISOString()
+            };
+
+            transactions.unshift(transaction);
+            saveData();
+            updateUI();
+            
+            // Reset fields
+            amountInput.value = '';
+            descInput.value = '';
+        }
+
+        function deleteTransaction(id) {
+            transactions = transactions.filter(t => t.id !== id);
+            saveData();
+            updateUI();
+        }
+
+        function saveData() {
+            localStorage.setItem('myKakeibo', JSON.stringify(transactions));
+        }
+
+        function updateUI() {
+            const list = document.getElementById('transaction-list');
+            const balanceEl = document.getElementById('total-balance');
+            const incomeEl = document.getElementById('monthly-income');
+            const expenseEl = document.getElementById('monthly-expense');
+
+            list.innerHTML = '';
+
+            let total = 0;
+            let mIncome = 0;
+            let mExpense = 0;
+
+            if (transactions.length === 0) {
+                list.innerHTML = '<p class="text-center text-gray-400 py-10">データがありません</p>';
+            }
+
+            transactions.forEach(t => {
+                const isExpense = t.type === 'expense';
+                const sign = isExpense ? -1 : 1;
+                total += t.amount * sign;
+                
+                if(isExpense) mExpense += t.amount;
+                else mIncome += t.amount;
+
+                const date = new Date(t.date);
+                const dateStr = `${date.getMonth() + 1}/${date.getDate()}`;
+
+                const item = document.createElement('div');
+                item.className = "bg-white p-4 rounded-xl shadow-sm border border-gray-100 flex justify-between items-center";
+                item.innerHTML = `
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-full flex items-center justify-center ${isExpense ? 'bg-red-50 text-red-500' : 'bg-green-50 text-green-500'}">
+                            ${isExpense ? '▼' : '▲'}
+                        </div>
+                        <div>
+                            <p class="font-semibold text-gray-800">${t.description}</p>
+                            <p class="text-xs text-gray-400">${dateStr}</p>
+                        </div>
+                    </div>
+                    <div class="text-right flex items-center gap-4">
+                        <p class="font-bold ${isExpense ? 'text-red-500' : 'text-green-500'}">
+                            ${isExpense ? '-' : '+'}¥${t.amount.toLocaleString()}
+                        </p>
+                        <button onclick="deleteTransaction(${t.id})" class="text-gray-300 hover:text-red-400">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                                <path fill-rule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v6a1 1 0 102 0V8a1 1 0 00-1-1z" clip-rule="evenodd" />
+                            </svg>
+                        </button>
+                    </div>
+                `;
+                list.appendChild(item);
+            });
+
+            balanceEl.innerText = `¥${total.toLocaleString()}`;
+            incomeEl.innerText = `¥${mIncome.toLocaleString()}`;
+            expenseEl.innerText = `¥${mExpense.toLocaleString()}`;
+        }
+
+        function showMessage(text) {
+            // シンプルな通知（alertを使わないためのもの）
+            const msg = document.createElement('div');
+            msg.className = "fixed top-5 left-1/2 -translate-x-1/2 bg-gray-800 text-white px-6 py-3 rounded-full shadow-2xl z-50 animate-bounce";
+            msg.innerText = text;
+            document.body.appendChild(msg);
+            setTimeout(() => msg.remove(), 2000);
+        }
+
+        function clearAllData() {
+            if (confirm("すべてのデータを消去しますか？")) {
+                transactions = [];
+                saveData();
+                updateUI();
+            }
+        }
+
+        // 初期表示
+        window.onload = updateUI;
+    </script>
+</body>
+</html>
